@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Choose a new password{% endblock %}
+{% block content %}
+<div class="auth">
+  {% include "_auth_panel.html" %}
+  <section class="auth-form">
+    <form method="post" class="auth-card" novalidate>
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      {% if invalid %}
+        <h1>This link has expired</h1>
+        <p class="muted">Reset links work once and last 30 minutes. Request a new one to continue.</p>
+        <a class="btn btn-primary btn-block btn-lg" href="{{ url_for('forgot') }}">Request a new link</a>
+      {% else %}
+        <h1>Choose a new password</h1>
+        <div class="field">
+          <label for="password">New password</label>
+          <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required autofocus>
+          <small class="hint">At least 8 characters</small>
+        </div>
+        <div class="field">
+          <label for="confirm">Confirm new password</label>
+          <input id="confirm" name="confirm" type="password" minlength="8" autocomplete="new-password" required>
+        </div>
+        <button class="btn btn-primary btn-block btn-lg" type="submit">Update password</button>
+      {% endif %}
+      <p class="auth-alt"><a href="{{ url_for('login') }}">Back to sign in</a></p>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, chip, budget_row with context %}
+{% block title %}Analytics{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Analytics</h1>
+    <p class="muted">Spending patterns over the last {{ months }} months.</p>
+  </div>
+  <div class="seg seg-links" role="group" aria-label="Time range">
+    {% for n in (3, 6, 12) %}
+    <a href="{{ url_for('analytics_page', months=n) }}" class="{{ 'on' if n == months }}" {% if n == months %}aria-current="true"{% endif %}>{{ n }} months</a>
+    {% endfor %}
+  </div>
+</div>
+
+<section class="cards">
+  <article class="card stat"><div class="stat-top"><span class="stat-label">Income</span></div><div class="stat-value">{{ total_income|money(sym) }}</div></article>
+  <article class="card stat"><div class="stat-top"><span class="stat-label">Spending</span></div><div class="stat-value">{{ total_expense|money(sym) }}</div></article>
+  <article class="card stat"><div class="stat-top"><span class="stat-label">Saved</span></div><div class="stat-value {{ 'neg' if total_savings < 0 }}">{{ total_savings|money(sym) }}</div></article>
+  <article class="card stat"><div class="stat-top"><span class="stat-label">Average monthly spending</span></div><div class="stat-value">{{ avg_expense|money(sym) }}</div></article>
+</section>
+
+<section class="grid g-1-1">
+  <article class="card">
+    <header class="card-h"><h2>Expenses by category</h2></header>
+    {% if categories %}
+    <div class="chart-box chart-pie"><canvas id="chart-pie" aria-label="Expenses by category" role="img"></canvas></div>
+    {% else %}<div class="empty"><p>No expenses in this period.</p></div>{% endif %}
+  </article>
+  <article class="card">
+    <header class="card-h"><h2>Monthly spending</h2></header>
+    <div class="chart-box"><canvas id="chart-spend" aria-label="Spending by month" role="img"></canvas></div>
+  </article>
+  <article class="card">
+    <header class="card-h"><h2>Income vs expenses</h2></header>
+    <div class="chart-box"><canvas id="chart-line" aria-label="Income compared with expenses" role="img"></canvas></div>
+  </article>
+  <article class="card">
+    <header class="card-h"><h2>Monthly savings</h2></header>
+    <div class="chart-box"><canvas id="chart-savings" aria-label="Savings by month" role="img"></canvas></div>
+  </article>
+</section>
+
+<section class="grid g-1-1">
+  <article class="card">
+    <header class="card-h"><h2>Financial insights</h2></header>
+    <ul class="insights">
+      {% for tip in insights %}
+      <li class="insight tone-{{ tip.tone }}"><span class="insight-ico">{{ icon(tip.icon) }}</span><div><strong>{{ tip.title }}</strong><p class="muted">{{ tip.text }}</p></div></li>
+      {% endfor %}
+    </ul>
+  </article>
+  <article class="card">
+    <header class="card-h"><h2>Budgets this month</h2><a class="small" href="{{ url_for('settings_page') }}#budgets">Manage</a></header>
+    {% if budgets %}{% for b in budgets %}{{ budget_row(b) }}{% endfor %}
+    {% else %}<div class="empty"><p>No budgets set.</p><span class="muted">Add limits in Settings to track them here.</span></div>{% endif %}
+  </article>
+</section>
+
+<script id="an-data" type="application/json">{{ chart|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>{% endblock %}

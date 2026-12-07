@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, smart_entry, due_badge with context %}
+{% block title %}Assistant{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Assistant</h1>
+    <p class="muted">Ask about spending, saving or investing. Answers come from your own numbers.</p>
+  </div>
+  <span class="status {{ 'on' if claude_on }}">{{ icon('sparkles') }} {{ 'Claude is answering' if claude_on else 'Built-in planner' }}</span>
+</div>
+
+{% if llm_ready and not claude_on %}
+<div class="alert alert-info">
+  {{ icon('info') }}
+  <span>Claude can answer open-ended questions too. It only receives a numbers-only summary, never your name, email or notes.</span>
+  <a href="{{ url_for('settings_page') }}#assistant">Turn it on</a>
+</div>
+{% endif %}
+
+<div class="grid g-3-2 assistant-grid">
+  <section class="card chat">
+    <header class="card-h pad"><h2>Ask FinTrack</h2><button class="btn btn-ghost btn-sm" type="button" data-chat-clear>Clear chat</button></header>
+    <div class="chat-log" id="chat-log" aria-live="polite">
+      {% if not messages %}
+      <div class="msg msg-assistant"><div class="msg-body" data-md>Hi {{ g.user['name'].split()[0] }}! I can help with:
+- **Spending today**: how much you can safely spend
+- **Budgets**: a monthly budget built from your own habits
+- **Savings goals**: what to put aside each month
+- **Investing**: where savings could go once your emergency fund is covered
+- **Bills**: what's due soon</div></div>
+      {% endif %}
+      {% for m in messages %}
+      <div class="msg msg-{{ m['role'] }}"><div class="msg-body" data-md>{{ m['content'] }}</div></div>
+      {% endfor %}
+    </div>
+    <div class="suggest">
+      {% for q in ['How much can I spend today?', 'Suggest a budget', 'Where should I invest my savings?', 'What payments are due?', 'Where is my money going?'] %}
+      <button type="button" class="suggest-chip" data-ask="{{ q }}">{{ q }}</button>
+      {% endfor %}
+    </div>
+    <form class="chat-form" id="chat-form" autocomplete="off">
+      <label class="sr" for="chat-input">Your question</label>
+      <input id="chat-input" maxlength="800" placeholder="Ask about spending, saving or investing">
+      <button class="btn btn-primary btn-icon" type="submit" aria-label="Send">{{ icon('send') }}</button>
+    </form>
+  </section>
+
+  <div class="stack">
+    <article class="card">
+      <header class="card-h"><h2>Record it by typing</h2></header>
+      {{ smart_entry() }}
+      <p class="small muted">I'll fill in the amount, date and category. You check it before it's saved.</p>
+    </article>
+
+    <article class="card">
+      <header class="card-h"><h2>Spend today</h2></header>
+      {% if snap.safe %}
+        {% if snap.safe.over %}
+        <p class="big-figure neg">Over by {{ (-snap.safe.remaining)|money(sym) }}</p>
+        <p class="muted">Spending plus bills still due is above {{ snap.safe.source }} ({{ snap.safe.allowance|money(sym) }}).</p>
+        {% else %}
+        <p class="big-figure">About {{ snap.safe.per_day|money(sym) }} a day</p>
+        <p class="muted">{{ snap.safe.per_week|money(sym) }} a week for the next {{ snap.safe.days_left }} days, based on {{ snap.safe.source }}.</p>
+        {% endif %}
+      {% else %}<p class="muted">Add your income or a recurring salary to get a daily limit.</p>{% endif %}
+    </article>
+
+    <article class="card">
+      <header class="card-h"><h2>Month-end forecast</h2></header>
+      {% set fc = snap.forecast %}
+      <div class="mini-stats two">
+        <div><span class="muted small">Spending</span><strong>{{ fc.projected_expense|money(sym) }}</strong></div>
+        <div><span class="muted small">Left to save</span><strong class="{{ 'neg' if fc.projected_savings < 0 }}">{{ fc.projected_savings|money(sym) }}</strong></div>
+      </div>
+      <p class="small muted">Spent so far {{ fc.spent|money(sym) }}, plus your daily average for the rest of the month and {{ fc.unpaid_bills|money(sym) }} of bills still due.</p>
+    </article>
+
+    <article class="card">
+      <header class="card-h"><h2>Upcoming payments</h2><a class="small" href="{{ url_for('bills_page') }}">Manage</a></header>
+      {% set ups = snap.upcoming|selectattr('type', 'equalto', 'expense')|list %}
+      {% if ups %}
+      <ul class="bill-list">
+        {% for u in ups[:4] %}<li><div><strong>{{ u.title }}</strong><div>{{ due_badge(u) }}</div></div><span class="num">{{ u.amount|money(sym) }}</span></li>{% endfor %}
+      </ul>
+      {% else %}<p class="muted">No bills set up yet.</p>{% endif %}
+    </article>
+  </div>
+</div>
+{% endblock %}

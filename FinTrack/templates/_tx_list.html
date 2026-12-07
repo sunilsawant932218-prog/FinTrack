@@ -1,0 +1,95 @@
+{% from "_macros.html" import icon, chip, pager with context %}
+{% set is_income = kind == 'income' %}
+{% set endpoint = 'income_page' if is_income else 'expenses_page' %}
+<div class="page-head">
+  <div>
+    <h1>{{ 'Income' if is_income else 'Expenses' }}</h1>
+    <p class="muted">{{ 'Everything that comes in.' if is_income else 'Search, filter and review what you spend.' }}</p>
+  </div>
+  <button class="btn btn-primary" type="button" data-open-tx="{{ kind }}">{{ icon('plus') }} Add {{ kind }}</button>
+</div>
+
+<section class="cards cards-3">
+  <article class="card stat">
+    <div class="stat-top"><span class="stat-label">{{ 'Matching total' if has_filters else 'All time' }}</span></div>
+    <div class="stat-value">{{ filtered_total|money(sym) }}</div>
+    <p class="stat-sub">{{ count }} {{ 'transaction' if count == 1 else 'transactions' }}</p>
+  </article>
+  <article class="card stat">
+    <div class="stat-top"><span class="stat-label">This month</span></div>
+    <div class="stat-value">{{ this_month|money(sym) }}</div>
+    <p class="stat-sub">{{ 'Income' if is_income else 'Spending' }} so far</p>
+  </article>
+  <article class="card stat">
+    <div class="stat-top"><span class="stat-label">Categories</span></div>
+    <div class="chips-row">
+      {% for c in by_category[:4] %}<a href="{{ url_for(endpoint, category=c.category) }}">{{ chip(c.category) }}</a>{% else %}<span class="muted small">None yet</span>{% endfor %}
+    </div>
+  </article>
+</section>
+
+<form class="filters card" method="get" action="{{ url_for(endpoint) }}" data-autosubmit-select>
+  <div class="field grow">
+    <label for="q">Search</label>
+    <div class="input-icon">{{ icon('search') }}<input id="q" name="q" type="search" value="{{ args.get('q', '') }}" placeholder="Search notes"></div>
+  </div>
+  <div class="field">
+    <label for="f-cat">Category</label>
+    <select id="f-cat" name="category">
+      <option value="">All</option>
+      {% for c in categories %}<option {{ 'selected' if args.get('category') == c }}>{{ c }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field"><label for="f-from">From</label><input id="f-from" name="from" type="date" value="{{ args.get('from', '') }}"></div>
+  <div class="field"><label for="f-to">To</label><input id="f-to" name="to" type="date" value="{{ args.get('to', '') }}"></div>
+  <div class="field">
+    <label for="f-sort">Sort by</label>
+    <select id="f-sort" name="sort">
+      {% for key, label in [('newest', 'Newest first'), ('oldest', 'Oldest first'), ('highest', 'Highest amount'), ('lowest', 'Lowest amount')] %}
+      <option value="{{ key }}" {{ 'selected' if sort == key }}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="filter-actions">
+    <button class="btn btn-primary" type="submit">Apply</button>
+    {% if has_filters or sort != 'newest' %}<a class="btn btn-ghost" href="{{ url_for(endpoint) }}">Clear</a>{% endif %}
+  </div>
+</form>
+
+<section class="card flush">
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="table table-lg">
+      <thead><tr><th>Date</th><th>Category</th><th class="hide-sm">Note</th><th class="num">Amount</th><th class="actions-col"><span class="sr">Actions</span></th></tr></thead>
+      <tbody>
+      {% set ns = namespace(last=None) %}
+      {% for t in rows %}
+        {% if group_by_day and t.date != ns.last %}
+        {% set ns.last = t.date %}
+        <tr class="day-row"><td colspan="3">{{ t.date|fday }}</td><td class="num" colspan="2">{{ day_totals.get(t.date, 0)|money(sym) }}</td></tr>
+        {% endif %}
+        <tr>
+          <td class="nowrap">{{ t.date|fdate }}</td>
+          <td>{{ chip(t.category) }}</td>
+          <td class="hide-sm muted ellipsis">{{ t.note or '-' }}{% if t.recurring_id %} <span class="auto-tag" title="Recorded automatically from a recurring bill">auto</span>{% endif %}</td>
+          <td class="num {{ kind }}">{{ '+' if is_income else '-' }}{{ t.amount|money(sym) }}</td>
+          <td class="actions-col">
+            <button class="btn btn-icon btn-ghost btn-sm" type="button" aria-label="Edit {{ t.category }} on {{ t.date|fdate }}"
+              data-edit-tx data-id="{{ t.id }}" data-type="{{ t.type }}" data-category="{{ t.category }}"
+              data-amount="{{ t.amount }}" data-date="{{ t.date }}" data-note="{{ t.note }}">{{ icon('edit') }}</button>
+            <button class="btn btn-icon btn-ghost btn-sm danger" type="button" aria-label="Delete {{ t.category }} on {{ t.date|fdate }}"
+              data-delete-tx data-id="{{ t.id }}" data-label="{{ t.category }}, {{ t.amount|money(sym) }}, {{ t.date|fdate }}">{{ icon('trash') }}</button>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(page, pages, args, endpoint) }}
+  {% else %}
+  <div class="empty big">
+    <p>{{ 'No matches.' if has_filters else 'No ' ~ kind ~ ' recorded yet.' }}</p>
+    <span class="muted">{{ 'Try a different search or clear the filters.' if has_filters else 'Add your first ' ~ kind ~ ' to start building your history.' }}</span>
+    {% if not has_filters %}<button class="btn btn-primary" type="button" data-open-tx="{{ kind }}">{{ icon('plus') }} Add {{ kind }}</button>{% endif %}
+  </div>
+  {% endif %}
+</section>

@@ -1,0 +1,29 @@
+{% from "_macros.html" import icon, tx_fields with context %}
+<dialog id="tx-dialog" class="dialog" aria-labelledby="tx-title">
+  <form method="post" action="/transactions/add" class="tx-form" id="tx-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="">
+    <header class="dialog-h">
+      <h2 id="tx-title">Add transaction</h2>
+      <button type="button" class="btn btn-icon btn-ghost" data-close aria-label="Close">{{ icon('x') }}</button>
+    </header>
+    <div class="dialog-b">{{ tx_fields('dlg') }}</div>
+    <footer class="dialog-f">
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary" id="tx-submit">Add transaction</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="del-dialog" class="dialog dialog-sm" aria-labelledby="del-title">
+  <form method="post" action="" id="del-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="">
+    <header class="dialog-h"><h2 id="del-title">Delete this transaction?</h2></header>
+    <div class="dialog-b"><p class="muted" id="del-text">This can't be undone.</p></div>
+    <footer class="dialog-f">
+      <button type="button" class="btn btn-ghost" data-close>Keep it</button>
+      <button type="submit" class="btn btn-danger">Delete</button>
+    </footer>
+  </form>
+</dialog>

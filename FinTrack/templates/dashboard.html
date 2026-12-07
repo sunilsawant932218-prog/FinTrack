@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, chip, tx_fields, budget_row, smart_entry, due_badge with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Welcome back, {{ first_name }}</h1>
+    <p class="muted">Here's where your money stands for {{ month_label }}.</p>
+  </div>
+</div>
+
+{% set alerts = budgets|selectattr('state', 'ne', 'ok')|list %}
+{% if alerts %}
+<div class="alerts">
+  {% for b in alerts %}
+  <div class="alert alert-{{ b.state }}">
+    {{ icon('alert-triangle') }}
+    <span>
+      {% if b.state == 'over' %}You've gone over your {{ 'overall monthly budget' if b.category == OVERALL else b.category ~ ' budget' }} ({{ b.spent|money(sym) }} of {{ b.limit|money(sym) }}).
+      {% else %}You've used {{ b.pct|round|int }}% of your {{ 'overall monthly budget' if b.category == OVERALL else b.category ~ ' budget' }}. {{ b.remaining|money(sym) }} left.{% endif %}
+    </span>
+    <a href="{{ url_for('settings_page') }}#budgets">Adjust</a>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="cards" data-count-scope>
+  <article class="card stat stat-balance">
+    <div class="stat-top"><span class="stat-ico ico-emerald">{{ icon('wallet') }}</span><span class="stat-label">Current balance</span></div>
+    <div class="stat-value" data-count="{{ balance }}">{{ balance|money(sym) }}</div>
+    <p class="stat-sub">All income minus all expenses</p>
+    <div class="spark"><canvas id="chart-spark" aria-label="Balance over the last 6 months" role="img"></canvas></div>
+  </article>
+  <article class="card stat">
+    <div class="stat-top"><span class="stat-ico ico-emerald">{{ icon('arrow-down-left') }}</span><span class="stat-label">Total income</span></div>
+    <div class="stat-value" data-count="{{ all_income }}">{{ all_income|money(sym) }}</div>
+    <p class="stat-sub">{{ month_income|money(sym) }} this month</p>
+  </article>
+  <article class="card stat">
+    <div class="stat-top"><span class="stat-ico ico-blue">{{ icon('arrow-up-right') }}</span><span class="stat-label">Total expenses</span></div>
+    <div class="stat-value" data-count="{{ all_expense }}">{{ all_expense|money(sym) }}</div>
+    <p class="stat-sub">{{ month_expense|money(sym) }} this month</p>
+  </article>
+  <article class="card stat">
+    <div class="stat-top"><span class="stat-ico {{ 'ico-emerald' if month_savings >= 0 else 'ico-red' }}">{{ icon('trending-up') }}</span><span class="stat-label">Monthly savings</span></div>
+    <div class="stat-value {{ 'neg' if month_savings < 0 }}" data-count="{{ month_savings }}">{{ month_savings|money(sym) }}</div>
+    <p class="stat-sub">{% if savings_rate is not none %}{{ savings_rate|round|int }}% of this month's income{% else %}No income recorded this month{% endif %}</p>
+  </article>
+</section>
+
+<section class="grid g-2-1">
+  <article class="card">
+    <header class="card-h"><h2>Monthly financial overview</h2><span class="muted small">Last 6 months</span></header>
+    <div class="chart-box"><canvas id="chart-overview" aria-label="Income and expenses by month" role="img"></canvas></div>
+  </article>
+  <article class="card">
+    <header class="card-h"><h2>Quick add</h2></header>
+    {{ smart_entry() }}
+    <form method="post" action="{{ url_for('add_transaction') }}" class="tx-form" id="quick-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ url_for('dashboard') }}">
+      {{ tx_fields('qa') }}
+      <button class="btn btn-primary btn-block" type="submit">Add transaction</button>
+    </form>
+  </article>
+</section>
+
+<section class="grid g-3-2">
+  <article class="card">
+    <header class="card-h"><h2>Recent transactions</h2><a class="small" href="{{ url_for('expenses_page') }}">View expenses</a></header>
+    {% if recent %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Date</th><th>Category</th><th class="hide-sm">Note</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+        {% for t in recent %}
+          <tr>
+            <td class="nowrap">{{ t.date|fdate }}</td>
+            <td>{{ chip(t.category) }}</td>
+            <td class="hide-sm muted ellipsis">{{ t.note or '-' }}</td>
+            <td class="num {{ t.type }}">{{ '+' if t.type == 'income' else '-' }}{{ t.amount|money(sym) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty"><p>No transactions yet.</p><span class="muted">Use quick add to record your first one.</span></div>
+    {% endif %}
+  </article>
+  <article class="card">
+    <header class="card-h"><h2>Expense summary</h2><span class="muted small">{{ month_label }}</span></header>
+    {% if breakdown %}
+    <ul class="cat-list">
+      {% for c in breakdown %}
+      <li>
+        <div class="cat-top"><span>{{ chip(c.category) }}</span><span><strong>{{ c.total|money(sym) }}</strong> <small class="muted">{{ c.share|round|int }}%</small></span></div>
+        <div class="pbar" style="--bar: {{ cat_colors.get(c.category, '#64748b') }}"><span style="--w: {{ c.share }}%"></span></div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty"><p>Nothing spent this month.</p><span class="muted">Expenses will be grouped by category here.</span></div>
+    {% endif %}
+  </article>
+</section>
+
+<section class="grid g-1-1">
+  <article class="card">
+    <header class="card-h"><h2>Financial insights</h2></header>
+    <ul class="insights">
+      {% for tip in insights %}
+      <li class="insight tone-{{ tip.tone }}">
+        <span class="insight-ico">{{ icon(tip.icon) }}</span>
+        <div><strong>{{ tip.title }}</strong><p class="muted">{{ tip.text }}</p></div>
+      </li>
+      {% endfor %}
+    </ul>
+  </article>
+  <article class="card">
+    <header class="card-h"><h2>Budgets</h2><a class="small" href="{{ url_for('settings_page') }}#budgets">Manage</a></header>
+    {% if budgets %}
+      {% for b in budgets %}{{ budget_row(b) }}{% endfor %}
+    {% else %}
+    <div class="empty"><p>No budgets set.</p><span class="muted">Set monthly limits in <a href="{{ url_for('settings_page') }}#budgets">Settings</a> to get an alert when spending reaches 80%.</span></div>
+    {% endif %}
+  </article>
+</section>
+
+<section class="grid g-1-1">
+  <article class="card">
+    <header class="card-h"><h2>Spend today</h2><a class="small" href="{{ url_for('assistant_page') }}">Ask the assistant</a></header>
+    {% if safe %}
+      {% if safe.over %}
+      <p class="big-figure neg">Over by {{ (-safe.remaining)|money(sym) }}</p>
+      <p class="muted">You've spent {{ safe.spent|money(sym) }} and still have {{ safe.unpaid_bills|money(sym) }} of bills due, which is more than {{ safe.source }} allows. Hold off on non-essentials for the rest of the month.</p>
+      {% else %}
+      <p class="big-figure">About {{ safe.per_day|money(sym) }} a day</p>
+      <p class="muted">For the next {{ safe.days_left }} days. That's {{ safe.source }} ({{ safe.allowance|money(sym) }}) minus {{ safe.spent|money(sym) }} spent and {{ safe.unpaid_bills|money(sym) }} of bills still to pay.</p>
+      {% endif %}
+    {% else %}
+    <div class="empty"><p>No daily limit yet.</p><span class="muted">Add your income or a recurring salary and I'll work out what you can spend each day.</span></div>
+    {% endif %}
+  </article>
+  <article class="card">
+    <header class="card-h"><h2>Upcoming payments</h2><a class="small" href="{{ url_for('bills_page') }}">Manage bills</a></header>
+    {% if upcoming %}
+    <ul class="bill-list">
+      {% for u in upcoming %}
+      <li><div><strong>{{ u.title }}</strong><div>{{ due_badge(u) }}</div></div><span class="num">{{ u.amount|money(sym) }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty"><p>No bills set up.</p><span class="muted">Add rent, mobile recharge and other regular payments and I'll remind you before they're due.</span><a class="btn btn-ghost btn-sm" href="{{ url_for('bills_page') }}">Add a bill</a></div>
+    {% endif %}
+  </article>
+</section>
+
+<script id="dash-data" type="application/json">{{ series|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>{% endblock %}

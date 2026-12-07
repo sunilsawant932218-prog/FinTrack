@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, chip, due_badge with context %}
+{% block title %}Bills{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Bills and reminders</h1>
+    <p class="muted">Rent, recharges and other regular payments. I'll remind you before they're due{% if smtp_ready %} and can email you too{% endif %}.</p>
+  </div>
+  <button class="btn btn-primary" type="button" data-bill-add>{{ icon('plus') }} Add bill</button>
+</div>
+
+{% set attention = items|selectattr('status', 'in', ['overdue', 'today', 'soon'])|selectattr('type', 'equalto', 'expense')|list %}
+{% if attention %}
+<div class="alerts">
+  {% for u in attention %}
+  <div class="alert {{ 'alert-over' if u.status == 'overdue' else 'alert-warn' }}">
+    {{ icon('bell') }}
+    <span><strong>{{ u.title }}</strong>, {{ u.amount|money(sym) }}: {{ due_badge(u) }}</span>
+    <form method="post" action="{{ url_for('pay_bill', bill_id=u.id) }}" class="inline">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ url_for('bills_page') }}">
+      <button class="btn btn-ghost btn-sm" type="submit">Mark as paid</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="cards cards-3">
+  <article class="card stat"><div class="stat-top"><span class="stat-label">Fixed bills per month</span></div><div class="stat-value">{{ monthly_total|money(sym) }}</div><p class="stat-sub">Weekly and yearly bills are averaged to a month</p></article>
+  <article class="card stat"><div class="stat-top"><span class="stat-label">Needing attention</span></div><div class="stat-value">{{ attention|length }}</div><p class="stat-sub">Overdue or inside the reminder window</p></article>
+  <article class="card stat"><div class="stat-top"><span class="stat-label">Recorded automatically</span></div><div class="stat-value">{{ items|selectattr('auto_post')|list|length }}</div><p class="stat-sub">Added to your records on the due date</p></article>
+</section>
+
+<section class="card flush">
+  {% if items %}
+  <div class="table-wrap">
+    <table class="table table-lg">
+      <thead><tr><th>Bill</th><th class="hide-sm">Category</th><th class="num">Amount</th><th>Repeats</th><th>Next due</th><th class="actions-col"><span class="sr">Actions</span></th></tr></thead>
+      <tbody>
+      {% for u in items %}
+        <tr>
+          <td><strong class="strong">{{ u.title }}</strong>{% if u.type == 'income' %} <span class="badge badge-income">Income</span>{% endif %}{% if u.auto_post %} <span class="auto-tag" title="Recorded automatically on the due date">auto</span>{% endif %}</td>
+          <td class="hide-sm">{{ chip(u.category) }}</td>
+          <td class="num {{ u.type }}">{{ u.amount|money(sym) }}</td>
+          <td class="muted nowrap">{{ frequencies[u.frequency] }}</td>
+          <td class="nowrap">{{ u.next_due|fdate }}<div>{{ due_badge(u) }}</div></td>
+          <td class="actions-col">
+            {% if not u.auto_post or u.days_until > 0 %}
+            <form method="post" action="{{ url_for('pay_bill', bill_id=u.id) }}" class="inline">
+              <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+              <button class="btn btn-ghost btn-sm" type="submit" title="Record a payment and move to the next due date">{{ 'Mark received' if u.type == 'income' else 'Mark paid' }}</button>
+            </form>
+            <form method="post" action="{{ url_for('skip_bill', bill_id=u.id) }}" class="inline">
+              <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+              <button class="btn btn-ghost btn-sm" type="submit" title="Move to the next due date without recording anything">Skip</button>
+            </form>
+            {% endif %}
+            <button class="btn btn-icon btn-ghost btn-sm" type="button" aria-label="Edit {{ u.title }}" data-bill-edit
+              data-id="{{ u.id }}" data-title="{{ u.title }}" data-type="{{ u.type }}" data-category="{{ u.category }}" data-amount="{{ u.amount }}"
+              data-frequency="{{ u.frequency }}" data-next-due="{{ u.next_due }}" data-remind="{{ u.remind_days }}" data-auto="{{ u.auto_post }}">{{ icon('edit') }}</button>
+            <button class="btn btn-icon btn-ghost btn-sm danger" type="button" aria-label="Delete {{ u.title }}" data-delete-url="{{ url_for('delete_bill', bill_id=u.id) }}"
+              data-delete-title="Delete this bill?" data-label="{{ u.title }}, {{ u.amount|money(sym) }}. Transactions it already recorded are kept.">{{ icon('trash') }}</button>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty big">
+    <p>No bills yet.</p>
+    <span class="muted">Start with the ones you pay every month. I'll remind you before each is due.</span>
+    <div class="template-row">
+      {% for title, cat, freq in templates[:4] %}<button type="button" class="suggest-chip" data-bill-template="{{ title }}|{{ cat }}|{{ freq }}">{{ title }}</button>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+<dialog id="bill-dialog" class="dialog" aria-labelledby="bill-title">
+  <form method="post" action="{{ url_for('add_bill') }}" class="tx-form" id="bill-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <header class="dialog-h"><h2 id="bill-title">Add bill</h2><button type="button" class="btn btn-icon btn-ghost" data-close aria-label="Close">{{ icon('x') }}</button></header>
+    <div class="dialog-b">
+      <div class="template-row" id="bill-templates">
+        {% for title, cat, freq in templates %}<button type="button" class="suggest-chip" data-bill-template="{{ title }}|{{ cat }}|{{ freq }}">{{ title }}</button>{% endfor %}
+      </div>
+      <div class="seg" data-seg role="radiogroup" aria-label="Type">
+        <label><input type="radio" name="type" value="expense" checked><span>Expense</span></label>
+        <label><input type="radio" name="type" value="income"><span>Income</span></label>
+      </div>
+      <div class="field"><label for="b-title">Name</label><input id="b-title" name="title" maxlength="60" required placeholder="Rent, Mobile recharge..."></div>
+      <div class="field-row">
+        <div class="field"><label for="b-amount">Amount</label><div class="input-prefix"><span>{{ sym }}</span><input id="b-amount" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00"></div></div>
+        <div class="field"><label for="b-due">Next due date</label><input id="b-due" name="next_due" type="date" value="{{ today }}" required></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="b-freq">Repeats</label><select id="b-freq" name="frequency">{% for k, v in frequencies.items() %}<option value="{{ k }}" {{ 'selected' if k == 'monthly' }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="b-cat">Category</label><select id="b-cat" name="category">{% for c in EXPENSE_CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="field"><label for="b-remind">Remind me <span class="opt">days before</span></label><input id="b-remind" name="remind_days" type="number" min="0" max="30" value="3"></div>
+      <label class="check"><input type="checkbox" name="auto_post" id="b-auto"><span><strong>Record it automatically</strong><small>Adds the transaction on the due date, so your records stay up to date without typing.</small></span></label>
+    </div>
+    <footer class="dialog-f"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button type="submit" class="btn btn-primary" id="bill-submit">Add bill</button></footer>
+  </form>
+</dialog>
+{% endblock %}

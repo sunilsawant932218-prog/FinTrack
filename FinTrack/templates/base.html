@@ -1,0 +1,111 @@
+{% from "_macros.html" import icon with context %}
+<!doctype html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}FinTrack{% endblock %} | FinTrack</title>
+  <link rel="icon" href="{{ url_for('static', filename='images/logo.svg') }}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script>
+    try { var t = localStorage.getItem('ft-theme'); {% if not g.user %}if (t) document.documentElement.dataset.theme = t;{% endif %} } catch (e) {}
+  </script>
+</head>
+<body class="{{ 'is-app' if g.user else 'is-auth' }}">
+{% include "_icons.html" %}
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="app">
+  {% if g.user %}
+  {% set nav = [
+    ('dashboard', 'Dashboard', 'home'),
+    ('income_page', 'Income', 'arrow-down-left'),
+    ('expenses_page', 'Expenses', 'arrow-up-right'),
+    ('analytics_page', 'Analytics', 'pie-chart'),
+    ('reports_page', 'Reports', 'file-text'),
+    None,
+    ('assistant_page', 'Assistant', 'sparkles'),
+    ('bills_page', 'Bills', 'calendar'),
+    ('plan_page', 'Plan', 'target'),
+    None,
+    ('settings_page', 'Settings', 'sliders')] %}
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <a class="brand" href="{{ url_for('dashboard') }}">
+      <svg class="brand-mark" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span>FinTrack</span>
+    </a>
+    <nav class="nav">
+      {% for entry in nav %}{% if entry is none %}<div class="nav-sep" role="separator"></div>{% else %}{% set endpoint, label, ico = entry %}
+      <a href="{{ url_for(endpoint) }}" class="nav-link{% if request.endpoint == endpoint %} active{% endif %}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>
+        {{ icon(ico) }}<span>{{ label }}</span>
+      </a>
+      {% endif %}{% endfor %}
+    </nav>
+    <div class="sidebar-foot">
+      <div class="me">
+        <span class="avatar" aria-hidden="true">{{ g.user['name'][0]|upper }}</span>
+        <span class="me-text"><strong>{{ g.user['name'] }}</strong><small>{{ g.user['email'] }}</small></span>
+      </div>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <button class="btn btn-ghost btn-block" type="submit">{{ icon('log-out') }} Sign out</button>
+      </form>
+    </div>
+  </aside>
+  <div class="scrim" data-nav-toggle></div>
+  {% endif %}
+
+  <div class="main">
+    {% if g.user %}
+    <header class="topbar">
+      <button class="btn btn-icon btn-ghost menu-btn" type="button" data-nav-toggle aria-label="Open menu" aria-controls="sidebar">{{ icon('menu') }}</button>
+      <div class="topbar-date">{{ today|fday }}</div>
+      <div class="topbar-actions">
+        <a class="btn btn-icon btn-ghost bell" href="{{ url_for('bills_page') }}" aria-label="Bills and reminders{% if reminder_count %}: {{ reminder_count }} need attention{% endif %}">
+          {{ icon('bell') }}{% if reminder_count %}<span class="bell-n">{{ reminder_count }}</span>{% endif %}
+        </a>
+        <button class="btn btn-icon btn-ghost" type="button" data-theme-toggle aria-label="Switch between dark and light mode">
+          <span class="only-dark">{{ icon('sun') }}</span><span class="only-light">{{ icon('moon') }}</span>
+        </button>
+        <button class="btn btn-primary" type="button" data-open-tx="expense">{{ icon('plus') }}<span class="hide-xs">Add transaction</span></button>
+      </div>
+    </header>
+    {% else %}
+    <button class="btn btn-icon btn-ghost auth-theme" type="button" data-theme-toggle aria-label="Switch between dark and light mode">
+      <span class="only-dark">{{ icon('sun') }}</span><span class="only-light">{{ icon('moon') }}</span>
+    </button>
+    {% endif %}
+    <main class="content" id="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+  <div class="toast toast-{{ category }}">
+    {{ icon('alert-triangle' if category in ('error', 'warning') else 'check' if category == 'success' else 'info') }}
+    <span>{{ message }}</span>
+    <button type="button" class="toast-x" aria-label="Dismiss">{{ icon('x') }}</button>
+  </div>
+  {% endfor %}
+</div>
+
+{% if g.user %}{% include "_modals.html" %}{% endif %}
+
+<script>
+  window.FT = {
+    loggedIn: {{ 'true' if g.user else 'false' }},
+    csrf: {{ csrf_token|tojson }},
+    symbol: {{ sym|tojson }},
+    categories: {{ {'expense': EXPENSE_CATEGORIES, 'income': INCOME_CATEGORIES}|tojson }},
+    catColors: {{ cat_colors|tojson }}
+  };
+</script>
+{% block scripts %}{% endblock %}
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>

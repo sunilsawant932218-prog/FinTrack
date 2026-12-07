@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Plan{% endblock %}
+{% block content %}
+{% set plan = snap.plan %}{% set sv = snap.savings %}{% set inv = snap.invest %}
+<div class="page-head">
+  <div>
+    <h1>Plan</h1>
+    <p class="muted">A budget, savings goals and investment ideas built from your own numbers.</p>
+  </div>
+</div>
+
+<section class="card" id="budget">
+  <header class="card-h">
+    <h2>Suggested monthly budget</h2>
+    <form method="post" action="{{ url_for('update_ai') }}" class="inline-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ url_for('plan_page') }}#budget">
+      <label for="rate" class="small muted">Save</label>
+      <input id="rate" class="mini" name="savings_rate" type="number" min="5" max="60" value="{{ g.user['savings_rate'] }}" aria-label="Savings target percent">
+      <span class="small muted">% of income</span>
+      <button class="btn btn-ghost btn-sm" type="submit">Update</button>
+    </form>
+  </header>
+  {% if plan.ok %}
+  <div class="mini-stats">
+    <div><span class="muted small">Monthly income, from {{ plan.basis }}</span><strong>{{ plan.income|money(sym) }}</strong></div>
+    <div><span class="muted small">Suggested spending</span><strong>{{ plan.overall|money(sym) }}</strong></div>
+    <div><span class="muted small">Left to save ({{ plan.savings_pct|round|int }}%)</span><strong class="income">{{ plan.savings|money(sym) }}</strong></div>
+  </div>
+  {% if plan.below_target %}<p class="note warn">Your essentials are high, so this plan saves {{ plan.savings_pct|round|int }}% rather than your {{ plan.target_pct }}% target. Lowering rent or fixed bills over time is the lever that matters most.</p>{% endif %}
+  {% if plan.wants_trim > 0 %}<p class="note">To reach this, trim shopping, travel, entertainment and other spending by about {{ plan.wants_trim|money(sym) }} a month compared with your recent average.</p>{% endif %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Category</th><th class="num">Recent average</th><th class="num">Suggested</th><th class="num hide-sm">Current limit</th></tr></thead>
+      <tbody>
+      {% for r in plan.rows %}{% if r.suggested > 0 or r.avg > 0 %}
+        <tr>
+          <td><span class="chip" style="--c: {{ cat_colors.get(r.category) }}">{{ r.category }}</span>{% if r.fixed %} <span class="auto-tag" title="Includes your fixed bills of {{ r.fixed|money(sym) }} a month">bills</span>{% endif %}</td>
+          <td class="num muted">{{ r.avg|money(sym) if r.avg else '-' }}</td>
+          <td class="num">{{ r.suggested|money(sym) if r.suggested else '-' }}</td>
+          <td class="num hide-sm muted">{{ r.current|money(sym) if r.current else 'None' }}</td>
+        </tr>
+      {% endif %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="{{ url_for('apply_budget') }}" class="card-foot">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <button class="btn btn-primary" type="submit">Apply this budget</button>
+    <span class="small muted">Sets your overall and category limits. You'll get alerts at 80% and 100%.</span>
+  </form>
+  {% else %}
+  <div class="empty"><p>{{ plan.reason }}</p></div>
+  {% endif %}
+</section>
+
+<section class="card" id="goals">
+  <header class="card-h"><h2>Savings goals</h2><button class="btn btn-ghost btn-sm" type="button" data-goal-add>{{ icon('plus') }} Add goal</button></header>
+  {% if sv.goals %}
+  {% if sv.gap > 0 %}<p class="note warn">Your goals need about {{ sv.required_total|money(sym) }} a month, but you typically save {{ sv.capacity|money(sym) }}. Extending a date or trimming wants would close the {{ sv.gap|money(sym) }} gap.</p>
+  {% elif sv.required_total > 0 %}<p class="note good">Your goals need about {{ sv.required_total|money(sym) }} a month, which fits within the {{ sv.capacity|money(sym) }} you typically save.</p>{% endif %}
+  <div class="goal-list">
+    {% for g_ in sv.goals %}
+    <article class="goal">
+      <div class="goal-top">
+        <div><strong class="strong">{{ g_.name }}</strong>
+          <div class="small muted">{% if g_.target_date %}By {{ g_.target_date|fdate }}{% else %}No target date{% endif %}</div></div>
+        <div class="goal-amt"><strong>{{ g_.saved_amount|money(sym) }}</strong><span class="muted small"> of {{ g_.target_amount|money(sym) }}</span></div>
+      </div>
+      <div class="pbar {{ 'warn' if g_.overdue }}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ g_.pct|round|int }}"><span style="--w: {{ g_.pct }}%"></span></div>
+      <div class="goal-foot">
+        <span class="small {{ 'good' if g_.done else 'muted' }}">
+          {% if g_.done %}Goal reached
+          {% elif g_.overdue %}Target date passed. {{ g_.remaining|money(sym) }} to go
+          {% elif g_.required_monthly is not none %}Put aside {{ g_.required_monthly|money(sym) }} a month for {{ g_.months_left }} month{{ '' if g_.months_left == 1 else 's' }}
+          {% else %}{{ g_.remaining|money(sym) }} to go. Add a date for a monthly amount{% endif %}
+        </span>
+        <div class="goal-actions">
+          <form method="post" action="{{ url_for('contribute_goal', goal_id=g_.id) }}" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+            <label class="sr" for="c-{{ g_.id }}">Amount for {{ g_.name }}</label>
+            <input id="c-{{ g_.id }}" class="mini wide-mini" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Amount" required>
+            <button class="btn btn-ghost btn-sm" type="submit" name="action" value="add">Add</button>
+            <button class="btn btn-ghost btn-sm" type="submit" name="action" value="withdraw">Take out</button>
+          </form>
+          <button class="btn btn-icon btn-ghost btn-sm" type="button" aria-label="Edit {{ g_.name }}" data-goal-edit data-id="{{ g_.id }}" data-name="{{ g_.name }}" data-target="{{ g_.target_amount }}" data-saved="{{ g_.saved_amount }}" data-date="{{ g_.target_date or '' }}">{{ icon('edit') }}</button>
+          <button class="btn btn-icon btn-ghost btn-sm danger" type="button" aria-label="Delete {{ g_.name }}" data-delete-url="{{ url_for('delete_goal', goal_id=g_.id) }}" data-delete-title="Delete this goal?" data-label="{{ g_.name }}">{{ icon('trash') }}</button>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <p class="small muted">Goal balances are a tracker. Moving money into a goal doesn't change your income or expenses.</p>
+  {% else %}
+  <div class="empty"><p>No goals yet.</p><span class="muted">Add something you're saving for, like an emergency fund, a trip or a laptop, and I'll work out the monthly amount.</span></div>
+  {% endif %}
+</section>
+
+<section class="card" id="invest">
+  <header class="card-h">
+    <h2>Where to put your savings</h2>
+    <form method="post" action="{{ url_for('update_ai') }}" class="inline-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ url_for('plan_page') }}#invest">
+      <label class="sr" for="risk">Investing style</label>
+      <select id="risk" name="risk_profile" class="mini-select" data-autosubmit-self>
+        {% for key, label in risk_profiles.items() %}<option value="{{ key }}" {{ 'selected' if key == g.user['risk_profile'] }}>{{ label }}</option>{% endfor %}
+      </select>
+      <noscript><button class="btn btn-ghost btn-sm" type="submit">Update</button></noscript>
+    </form>
+  </header>
+  {% if inv.ok %}
+  <div class="steps">
+    {% for title, text in inv.steps %}
+    <div class="step"><span class="step-n">{{ loop.index }}</span><div><strong class="strong">{{ title }}</strong><p class="muted">{{ text }}</p></div></div>
+    {% endfor %}
+  </div>
+  <div class="mini-stats">
+    <div><span class="muted small">Set aside (excluding goals)</span><strong>{{ inv.pool|money(sym) }}</strong><span class="small muted">{{ '%.1f'|format(inv.months_covered) }} months of spending</span></div>
+    <div><span class="muted small">Emergency fund target</span><strong>{{ inv.ef_target|money(sym) }}</strong><span class="small muted">6 months of spending</span></div>
+    <div><span class="muted small">Available to invest now</span><strong class="{{ 'income' if inv.investable > 0 }}">{{ inv.investable|money(sym) }}</strong><span class="small muted">above the emergency fund</span></div>
+  </div>
+  {% if inv.investable > 0 or inv.monthly_invest > 0 %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Bucket</th><th class="num">Share</th><th class="num">Lump sum</th><th class="num">Per month</th><th class="hide-sm">Examples</th></tr></thead>
+      <tbody>
+      {% for a in inv.allocation %}
+        <tr><td><strong class="strong">{{ a.name }}</strong></td><td class="num">{{ a.pct }}%</td><td class="num">{{ a.lump|money(sym) }}</td><td class="num">{{ a.monthly|money(sym) }}</td><td class="hide-sm muted small">{{ a.examples }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  <p class="disclaimer">{{ icon('shield') }}<span>{{ inv.disclaimer }}</span></p>
+  {% else %}
+  <div class="empty"><p>{{ inv.reason }}</p></div>
+  {% endif %}
+</section>
+
+<dialog id="goal-dialog" class="dialog" aria-labelledby="goal-title">
+  <form method="post" action="{{ url_for('add_goal') }}" id="goal-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <header class="dialog-h"><h2 id="goal-title">Add goal</h2><button type="button" class="btn btn-icon btn-ghost" data-close aria-label="Close">{{ icon('x') }}</button></header>
+    <div class="dialog-b">
+      <div class="field"><label for="g-name">Name</label><input id="g-name" name="name" maxlength="60" required placeholder="Emergency fund, Goa trip..."></div>
+      <div class="field-row">
+        <div class="field"><label for="g-target">Target</label><div class="input-prefix"><span>{{ sym }}</span><input id="g-target" name="target_amount" type="number" step="0.01" min="0.01" inputmode="decimal" required></div></div>
+        <div class="field"><label for="g-saved">Saved so far</label><div class="input-prefix"><span>{{ sym }}</span><input id="g-saved" name="saved_amount" type="number" step="0.01" min="0" inputmode="decimal" value="0"></div></div>
+      </div>
+      <div class="field"><label for="g-date">Target date <span class="opt">optional</span></label><input id="g-date" name="target_date" type="date"></div>
+    </div>
+    <footer class="dialog-f"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button type="submit" class="btn btn-primary" id="goal-submit">Add goal</button></footer>
+  </form>
+</dialog>
+{% endblock %}

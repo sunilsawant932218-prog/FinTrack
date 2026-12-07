@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1><p class="muted">Your profile, appearance and monthly budgets.</p></div></div>
+
+<div class="settings">
+  <section class="card" id="profile">
+    <header class="card-h"><h2>Profile</h2></header>
+    <form method="post" action="{{ url_for('update_profile') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <div class="field-row">
+        <div class="field"><label for="s-name">Name</label><input id="s-name" name="name" value="{{ g.user['name'] }}" required></div>
+        <div class="field"><label for="s-email">Email</label><input id="s-email" name="email" type="email" value="{{ g.user['email'] }}" required></div>
+      </div>
+      <div class="field">
+        <label for="s-cur">Currency</label>
+        <select id="s-cur" name="currency">{% for code, label in currencies.items() %}<option value="{{ code }}" {{ 'selected' if code == g.user['currency'] }}>{{ label }}</option>{% endfor %}</select>
+      </div>
+      <button class="btn btn-primary" type="submit">Save profile</button>
+    </form>
+  </section>
+
+  <section class="card" id="appearance">
+    <header class="card-h"><h2>Appearance</h2></header>
+    <p class="muted">Your choice is saved to your account.</p>
+    <div class="seg" role="group" aria-label="Theme">
+      <label><input type="radio" name="theme-pick" value="dark" data-theme-set {{ 'checked' if theme == 'dark' }}><span>{{ icon('moon') }} Dark</span></label>
+      <label><input type="radio" name="theme-pick" value="light" data-theme-set {{ 'checked' if theme == 'light' }}><span>{{ icon('sun') }} Light</span></label>
+    </div>
+  </section>
+
+  <section class="card wide" id="budgets">
+    <header class="card-h"><h2>Monthly budgets</h2></header>
+    <p class="muted">Set a limit per category, or an overall limit. You'll get an alert when spending reaches 80% and again when it goes over. Leave a field empty for no limit.</p>
+    <form method="post" action="{{ url_for('update_budgets') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <div class="budget-grid">
+        {% for c in [OVERALL] + EXPENSE_CATEGORIES %}
+        <div class="field">
+          <label for="b-{{ c }}">{{ 'Overall (all categories)' if c == OVERALL else c }}</label>
+          <div class="input-prefix"><span>{{ sym }}</span>
+            <input id="b-{{ c }}" name="budget_{{ c }}" type="number" inputmode="decimal" step="0.01" min="0.01" value="{{ '%g'|format(budgets[c]) if c in budgets else '' }}" placeholder="No limit">
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <button class="btn btn-primary" type="submit">Save budgets</button>
+    </form>
+  </section>
+
+  <section class="card wide" id="assistant">
+    <header class="card-h"><h2>Assistant</h2></header>
+    <form method="post" action="{{ url_for('update_ai') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="full" value="1">
+      <div class="field-row">
+        <div class="field">
+          <label for="a-risk">Investing style</label>
+          <select id="a-risk" name="risk_profile">{% for key, label in risk_profiles.items() %}<option value="{{ key }}" {{ 'selected' if key == g.user['risk_profile'] }}>{{ label }}</option>{% endfor %}</select>
+        </div>
+        <div class="field">
+          <label for="a-rate">Savings target <span class="opt">% of income</span></label>
+          <input id="a-rate" name="savings_rate" type="number" min="5" max="60" step="1" value="{{ g.user['savings_rate'] }}">
+        </div>
+      </div>
+      <label class="check">
+        <input type="checkbox" name="ai_consent" {{ 'checked' if g.user['ai_consent'] }} {{ 'disabled' if not llm_ready }}>
+        <span><strong>Let Claude answer open-ended questions</strong>
+          <small>{% if llm_ready %}Sends a numbers-only summary (totals, category amounts, budgets, bill names and dates, goals) with each question. Your name, email and transaction notes are never sent.{% else %}Not available: no ANTHROPIC_API_KEY is set on the server. The built-in planner still works. See the README.{% endif %}</small></span>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="email_reminders" {{ 'checked' if g.user['email_reminders'] }} {{ 'disabled' if not smtp_ready }}>
+        <span><strong>Email me about upcoming payments</strong>
+          <small>{% if smtp_ready %}Sent once a day while a bill is inside its reminder window.{% else %}Not available: the server has no email (SMTP) settings. In-app reminders still work. See the README.{% endif %}</small></span>
+      </label>
+      <button class="btn btn-primary" type="submit">Save assistant settings</button>
+    </form>
+  </section>
+
+  <section class="card" id="password">
+    <header class="card-h"><h2>Password</h2></header>
+    <form method="post" action="{{ url_for('update_password') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <div class="field"><label for="p-cur">Current password</label><input id="p-cur" name="current" type="password" autocomplete="current-password" required></div>
+      <div class="field-row">
+        <div class="field"><label for="p-new">New password</label><input id="p-new" name="new" type="password" minlength="8" autocomplete="new-password" required></div>
+        <div class="field"><label for="p-conf">Confirm new password</label><input id="p-conf" name="confirm" type="password" minlength="8" autocomplete="new-password" required></div>
+      </div>
+      <button class="btn btn-primary" type="submit">Change password</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

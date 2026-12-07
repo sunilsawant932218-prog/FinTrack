@@ -1,0 +1,85 @@
+{% macro icon(name, cls='') -%}
+<svg class="i {{ cls }}" aria-hidden="true"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+
+{% macro chip(category) -%}
+<span class="chip" style="--c: {{ cat_colors.get(category, '#64748b') }}">{{ category }}</span>
+{%- endmacro %}
+
+{# Shared form fields: used by the add/edit dialog and the dashboard quick-add card. #}
+{% macro tx_fields(idp) %}
+<div class="seg" role="radiogroup" aria-label="Transaction type" data-seg>
+  <label><input type="radio" name="type" value="expense" checked><span>Expense</span></label>
+  <label><input type="radio" name="type" value="income"><span>Income</span></label>
+</div>
+<div class="field-row">
+  <div class="field">
+    <label for="{{ idp }}-amount">Amount</label>
+    <div class="input-prefix"><span>{{ sym }}</span>
+      <input id="{{ idp }}-amount" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00">
+    </div>
+  </div>
+  <div class="field">
+    <label for="{{ idp }}-date">Date</label>
+    <input id="{{ idp }}-date" name="date" type="date" value="{{ today }}" required>
+  </div>
+</div>
+<div class="field">
+  <label for="{{ idp }}-category">Category</label>
+  <select id="{{ idp }}-category" name="category" required>
+    {% for c in EXPENSE_CATEGORIES %}<option>{{ c }}</option>{% endfor %}
+  </select>
+</div>
+<div class="field">
+  <label for="{{ idp }}-note">Note <span class="opt">optional</span></label>
+  <input id="{{ idp }}-note" name="note" maxlength="200" placeholder="What was this for?">
+</div>
+{% endmacro %}
+
+{% macro budget_row(b) %}
+<div class="budget">
+  <div class="budget-top">
+    <span class="budget-name">{{ 'Overall budget' if b.category == OVERALL else b.category }}</span>
+    <span class="budget-amt">{{ b.spent|money(sym) }} of {{ b.limit|money(sym) }}</span>
+  </div>
+  <div class="pbar {{ b.state }}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ [b.pct, 100]|min|round|int }}">
+    <span style="--w: {{ [b.pct, 100]|min }}%"></span>
+  </div>
+  <div class="budget-note {{ b.state }}">
+    {% if b.state == 'over' %}{{ (-b.remaining)|money(sym) }} over the limit
+    {% elif b.state == 'warn' %}{{ b.pct|round|int }}% used, {{ b.remaining|money(sym) }} left
+    {% else %}{{ b.remaining|money(sym) }} left{% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro pager(page, pages, args, endpoint) %}
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pagination">
+  {% if page > 1 %}<a class="btn btn-ghost btn-sm" href="{{ url_for(endpoint, page=page-1, **args) }}">{{ icon('chevron-left') }} Previous</a>{% else %}<span></span>{% endif %}
+  <span class="pager-info">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a class="btn btn-ghost btn-sm" href="{{ url_for(endpoint, page=page+1, **args) }}">Next {{ icon('chevron-right') }}</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
+
+{% macro smart_entry() %}
+<form class="smart" data-smart-form novalidate>
+  <label class="sr" for="smart-input">Describe a transaction in words</label>
+  <div class="smart-row">
+    <div class="input-icon">{{ icon('sparkles') }}<input id="smart-input" type="text" maxlength="200" placeholder="Try: spent 250 on lunch yesterday" autocomplete="off"></div>
+    <button class="btn btn-ghost" type="submit">Review</button>
+  </div>
+  <p class="smart-msg small muted" role="status"></p>
+</form>
+{% endmacro %}
+
+{% macro due_badge(item) %}
+{% set d = item.days_until %}
+<span class="due due-{{ item.status }}">
+  {%- if d < 0 %}Overdue by {{ -d }} day{{ '' if d == -1 else 's' }}
+  {%- elif d == 0 %}Due today
+  {%- elif d == 1 %}Due tomorrow
+  {%- else %}Due in {{ d }} days{% endif -%}
+</span>
+{% endmacro %}
