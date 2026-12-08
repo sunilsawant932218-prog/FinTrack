@@ -166,3 +166,37 @@ This project is available for educational and learning purposes. Please contact 
 ### Built with ❤️ using Python, Flask & SQLite.
 
 **FinTrack – Track Better. Save Smarter.**
+
+## 📸 FinTrack – Project Screenshots
+
+Explore the user interface and features of FinTrack.
+
+### 🔐 Login
+![Login](FinTrack/static/screenshot/01-login.png)
+
+### 📊 Dashboard
+![Dashboard](FinTrack/static/screenshot/02-dashboard.png)
+
+### 💰 Income Management
+![Income](FinTrack/static/screenshot/03-income.png)
+
+### 💳 Expense Management
+![Expenses](FinTrack/static/screenshot/04-expenses.png)
+
+### 📈 Analytics Dashboard
+![Analytics](FinTrack/static/screenshot/05-analytics.png)
+
+### 📑 Financial Reports
+![Reports](FinTrack/static/screenshot/06-reports.png)
+
+### 🤖 AI Financial Assistant
+![AI Assistant](FinTrack/static/screenshot/07-ai-assistant.png)
+
+### 🔔 Bills & Reminders
+![Bills](FinTrack/static/screenshot/08-bills.png)
+
+### 🎯 Budget Planning
+![Budget Planning](FinTrack/static/screenshot/09-budget-planning.png)
+
+### ⚙️ Settings
+![Settings](FinTrack/static/screenshot/10-settings.png)
